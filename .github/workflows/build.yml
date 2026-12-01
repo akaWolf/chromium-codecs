@@ -1,0 +1,274 @@
+# Сборка оригинального Chromium (без патчей) с кодеками для Windows ARM64.
+# Запуск вручную: Actions → build → Run workflow. Версия пустая — берётся текущий Stable.
+# Сборка идёт цепочкой этапов: каждый ≤ 6 ч (лимит GitHub), между этапами дерево
+# передаётся артефактом. Этап, на котором ninja закончил, упаковывает и подписывает zip.
+name: build
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Версия Chromium (тег, напр. 159.0.8154.34); пусто — текущий Stable для Windows'
+        required: false
+        default: ''
+      timeout-min:
+        description: 'Минут на ninja в одном этапе'
+        required: false
+        default: '210'
+      jobs:
+        description: 'ninja -j'
+        required: false
+        default: '4'
+
+permissions:
+  contents: read
+  id-token: write      # для attestation
+  attestations: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          v="$INPUT_VERSION"
+          if [ -z "$v" ]; then
+            v=$(curl -fsSL 'https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Windows&num=1' | jq -r '.[0].version')
+          fi
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || { echo "плохая версия: $v"; exit 1; }
+          echo "Chromium $v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+  stage-1:
+    needs: resolve
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'true'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-2:
+    needs: [resolve, stage-1]
+    if: needs.stage-1.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-3:
+    needs: [resolve, stage-2]
+    if: needs.stage-2.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-4:
+    needs: [resolve, stage-3]
+    if: needs.stage-3.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-5:
+    needs: [resolve, stage-4]
+    if: needs.stage-4.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-6:
+    needs: [resolve, stage-5]
+    if: needs.stage-5.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-7:
+    needs: [resolve, stage-6]
+    if: needs.stage-6.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-8:
+    needs: [resolve, stage-7]
+    if: needs.stage-7.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-9:
+    needs: [resolve, stage-8]
+    if: needs.stage-8.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-10:
+    needs: [resolve, stage-9]
+    if: needs.stage-9.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-11:
+    needs: [resolve, stage-10]
+    if: needs.stage-10.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}
+
+  stage-12:
+    needs: [resolve, stage-11]
+    if: needs.stage-11.outputs.finished == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 355
+    outputs:
+      finished: ${{ steps.s.outputs.finished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: s
+        uses: ./.github/actions/stage
+        with:
+          first: 'false'
+          version: ${{ needs.resolve.outputs.version }}
+          timeout-min: ${{ inputs.timeout-min }}
+          jobs: ${{ inputs.jobs }}

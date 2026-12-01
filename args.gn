@@ -1,0 +1,23 @@
+# Оригинальный Chromium без патчей. Отличие от снапшотов chromium-browser-snapshots —
+# только кодеки (две строки внизу). Брендинга Google нет, поэтому ключи из
+# GOOGLE_API_KEY / GOOGLE_DEFAULT_CLIENT_* продолжают работать.
+
+target_os = "win"
+target_cpu = "arm64"
+
+is_official_build = true
+is_debug = false
+is_component_build = false
+dcheck_always_on = false
+
+# Без отладочных символов: меньше out/, быстрее линковка
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+
+# PGO-профили Google не скачиваем (checkout_pgo_profiles=False в .gclient)
+chrome_pgo_phase = 0
+
+# --- кодеки: H.264, AAC, MP4 и т.д. ---
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"

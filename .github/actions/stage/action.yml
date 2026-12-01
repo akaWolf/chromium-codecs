@@ -1,0 +1,107 @@
+name: Stage
+description: Один этап сборки. Первый готовит дерево, следующие продолжают ninja из архива предыдущего этапа.
+inputs:
+  first:
+    description: Первый этап (подготовка исходников)
+    required: true
+  version:
+    description: Версия Chromium (тег)
+    required: true
+  timeout-min:
+    description: Сколько минут даём ninja на этом этапе
+    required: true
+  jobs:
+    description: ninja -j
+    required: true
+outputs:
+  finished:
+    description: Сборка завершена на этом этапе
+    value: ${{ steps.build.outputs.state == 'done' }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.12'
+
+    - name: Подготовка исходников (первый этап)
+      if: inputs.first == 'true'
+      shell: pwsh
+      run: ${{ github.workspace }}/ci/setup.ps1 -Version '${{ inputs.version }}'
+
+    - name: Загрузка дерева предыдущего этапа
+      if: inputs.first != 'true'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: build-tree
+        path: ${{ runner.temp }}/tree
+
+    - name: Распаковка дерева и SDK
+      if: inputs.first != 'true'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        New-Item -ItemType Directory -Force C:\b | Out-Null
+        & 7z x "$env:RUNNER_TEMP\tree\build-tree.7z" -oC:\b -y -mmt=on | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "7z x: $LASTEXITCODE" }
+        Remove-Item "$env:RUNNER_TEMP\tree" -Recurse -Force
+        & "$env:GITHUB_WORKSPACE\ci\sdk.ps1"
+        Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Name): $([math]::Round($_.Free/1GB,1)) ГБ свободно" }
+
+    - name: Сборка (ninja с ограничением по времени)
+      id: build
+      shell: pwsh
+      run: |
+        $env:PATH = "C:\b\depot_tools;$env:PATH"
+        $env:DEPOT_TOOLS_WIN_TOOLCHAIN = '0'
+        Set-Location C:\b\src
+        # первому этапу ~90 мин уходит на gclient sync, даём ninja меньше
+        $t = [int]'${{ inputs.timeout-min }}'; if ('${{ inputs.first }}' -eq 'true') { $t -= 90 }
+        python "$env:GITHUB_WORKSPACE\ci\ninja_timeout.py" $t `
+          third_party\ninja\ninja.exe -C out\Default -j '${{ inputs.jobs }}' mini_installer
+        $code = $LASTEXITCODE
+        if ($code -eq 0) { 'state=done' | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8 }
+        elseif ($code -eq 124) { 'state=timeout' | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8 }
+        else { throw "ninja: код $code" }
+        exit 0
+
+    - name: Архив дерева для следующего этапа
+      if: steps.build.outputs.state == 'timeout'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\tree" | Out-Null
+        & 7z a -t7z -mx=1 -mmt=on "$env:RUNNER_TEMP\tree\build-tree.7z" 'C:\b\*' '-xr!.git' | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "7z a: $LASTEXITCODE" }
+        "архив: $([math]::Round((Get-Item "$env:RUNNER_TEMP\tree\build-tree.7z").Length/1GB,1)) ГБ"
+
+    - name: Передача дерева следующему этапу
+      if: steps.build.outputs.state == 'timeout'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: build-tree
+        path: ${{ runner.temp }}/tree/build-tree.7z
+        overwrite: true
+        retention-days: 1
+        compression-level: 0
+
+    - name: Упаковка браузера
+      id: package
+      if: steps.build.outputs.state == 'done'
+      shell: pwsh
+      run: ${{ github.workspace }}/ci/package.ps1
+
+    - name: Подпись происхождения (attestation)
+      if: steps.build.outputs.state == 'done'
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: ${{ steps.package.outputs.zip }}
+
+    - name: Готовый браузер
+      if: steps.build.outputs.state == 'done'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.package.outputs.name }}
+        path: ${{ runner.temp }}/dist/
+        retention-days: 30
+        compression-level: 0
