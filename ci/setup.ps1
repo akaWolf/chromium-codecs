@@ -1,4 +1,4 @@
-# Этап 1: depot_tools, исходники Chromium по тегу, Windows SDK, gn gen.
+﻿# Этап 1: depot_tools, исходники Chromium по тегу, Windows SDK, gn gen.
 # Всё дерево сборки живёт в C:\b (depot_tools, src) и передаётся между этапами архивом.
 param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = 'Stop'

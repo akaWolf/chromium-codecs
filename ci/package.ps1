@@ -1,4 +1,4 @@
-# Упаковка: из out\Default\chrome.7z (набор файлов официального установщика,
+﻿# Упаковка: из out\Default\chrome.7z (набор файлов официального установщика,
 # chrome/installer/mini_installer/chrome.release) делает chromium-<версия>-win-arm64.zip
 # с папкой chrome-win внутри — та же раскладка, что у снапшотов.
 $ErrorActionPreference = 'Stop'

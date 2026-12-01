@@ -1,4 +1,4 @@
-# Ставит Windows SDK той версии, которую требует build/vs_toolchain.py.
+﻿# Ставит Windows SDK той версии, которую требует build/vs_toolchain.py.
 # Вызывается на каждом этапе: каждый этап — новый чистый раннер.
 $ErrorActionPreference = 'Stop'
 $sdk = ([regex]::Match((Get-Content 'C:\b\src\build\vs_toolchain.py' -Raw), "SDK_VERSION = '([\d.]+)'")).Groups[1].Value
